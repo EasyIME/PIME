@@ -80,7 +80,10 @@ class ChewingConfig:
     def getConfigDir(self):
         config_dir = os.path.join(
             os.path.expandvars("%APPDATA%"), "PIME", "chewing")
-        os.makedirs(config_dir, exist_ok=True)
+        try:
+            os.makedirs(config_dir, exist_ok=True)
+        except OSError:
+            pass
         return config_dir
 
     def getConfigFile(self, name="config.json"):

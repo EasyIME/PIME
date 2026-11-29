@@ -41,7 +41,6 @@ TextService::TextService(ImeModule* module):
 	candidateListElementId_(0),
 	candidateWindow_(nullptr),
 	showingCandidates_(false),
-	updateFont_(false),
 	candPerRow_(10),
 	selKeys_(L"1234567890"),
 	candUseCursor_(false),
@@ -222,7 +221,7 @@ void TextService::createCandidateWindow(Ime::EditSession* session) {
 		candidateWindow_ = new Ime::CandidateWindow(this, session); // assigning to smart ptr also inrease ref count
 		candidateWindow_->Release();  // decrease ref count caused by new
 
-		candidateWindow_->setFont(createFont(), /*ownFont=*/true);
+		updateWindowFont(candidateWindow_, session);
 		auto elementMgr = Ime::ComPtr<ITfUIElementMgr>::queryFrom(threadMgr());
 		if (elementMgr) {
 			BOOL pbShow = false;
@@ -238,14 +237,8 @@ void TextService::updateCandidates(Ime::EditSession* session) {
 	createCandidateWindow(session);
 	candidateWindow_->clear();
 
-	// FIXME: is this the right place to do it?
-	if (updateFont_) {
-		if (messageWindow_)
-			messageWindow_->setFont(createFont(), /*ownFont=*/true);
-		if (candidateWindow_)
-			candidateWindow_->setFont(createFont(), /*ownFont=*/true);
-		updateFont_ = false;
-	}
+	updateWindowFont(candidateWindow_, session);
+	updateWindowFont(messageWindow_.get(), session);
 
 	candidateWindow_->setUseCursor(candUseCursor_);
 	candidateWindow_->setCandPerRow(candPerRow_);
@@ -276,6 +269,7 @@ void TextService::updateCandidates(Ime::EditSession* session) {
 
 void TextService::updateCandidatesWindow(Ime::EditSession* session) {
     if (candidateWindow_) {
+        updateWindowFont(candidateWindow_, session);
         RECT textRect;
         // get the position of composition area from TSF
         if (selectionRect(session, &textRect)) {
@@ -333,7 +327,7 @@ void TextService::showMessage(Ime::EditSession* session, std::wstring message, i
 	hideMessage();
 	// FIXME: reuse the window whenever possible
 	messageWindow_ = make_unique<Ime::MessageWindow>(this, session);
-	messageWindow_->setFont(createFont(), /*ownFont=*/true);
+	updateWindowFont(messageWindow_.get(), session);
 	messageWindow_->setText(message);
 	
 	int x = 0, y = 0;
@@ -352,6 +346,7 @@ void TextService::showMessage(Ime::EditSession* session, std::wstring message, i
 
 void TextService::updateMessageWindow(Ime::EditSession* session) {
     if (messageWindow_) {
+        updateWindowFont(messageWindow_.get(), session);
         RECT textRect;
         // get the position of composition area from TSF
         if (selectionRect(session, &textRect)) {
@@ -390,27 +385,52 @@ void CALLBACK TextService::onMessageTimeout(HWND hwnd, UINT msg, UINT_PTR id, DW
 void TextService::updateLangButtons() {
 }
 
-int TextService::candFontHeight() {
-	int candFontHeight_ = candFontSize_;
-	HDC hdc = GetDC(NULL);
-	if (hdc)
-	{
-		candFontHeight_ = -MulDiv(candFontSize_, GetDeviceCaps(hdc, LOGPIXELSY), 72);
-		ReleaseDC(NULL, hdc);
+static UINT getWindowDpi(HWND hwnd) {
+	// GetDeviceCaps(LOGPIXELSY) always returns the primary/system DPI rather than the
+	// monitor DPI. While Win8.1-Win10 1511 offered GetDpiForMonitor (shcore.dll), an
+	// in-process TSF DLL loads inside host apps with mixed DPI awareness; GetDpiForWindow
+	// automatically respects the target HWND's awareness context to avoid double-scaling
+	// in unaware/system-aware apps. Resolve it dynamically because CMakeLists.txt sets
+	// _WIN32_WINNT=0x0600 and Win10 1507/1511 did not export it.
+	using GetDpiForWindowFn = UINT(WINAPI*)(HWND);
+	static const auto getDpiForWindow = reinterpret_cast<GetDpiForWindowFn>(
+		::GetProcAddress(::GetModuleHandleW(L"user32.dll"), "GetDpiForWindow"));
+	if (getDpiForWindow && hwnd) {
+		if (UINT dpi = getDpiForWindow(hwnd)) {
+			return dpi;
+		}
 	}
-	return candFontHeight_;
+	if (HDC hdc = ::GetDC(hwnd)) {
+		int dpi = ::GetDeviceCaps(hdc, LOGPIXELSY);
+		::ReleaseDC(hwnd, hdc);
+		if (dpi > 0) {
+			return static_cast<UINT>(dpi);
+		}
+	}
+	return 96;
 }
 
-HFONT TextService::createFont() {
+HFONT TextService::createFont(UINT dpi) const {
 	LOGFONT lf;
 	::GetObject(::GetStockObject(DEFAULT_GUI_FONT), sizeof(lf), &lf);
-	lf.lfHeight = candFontHeight();
+	lf.lfHeight = -::MulDiv(candFontSize_, static_cast<int>(dpi), 72);
 	lf.lfWeight = FW_NORMAL;
 	if (!candFontName_.empty()) {
 		wcsncpy(lf.lfFaceName, candFontName_.c_str(), LF_FACESIZE - 1);
 		lf.lfFaceName[LF_FACESIZE - 1] = L'\0';
 	}
 	return ::CreateFontIndirect(&lf);
+}
+
+void TextService::updateWindowFont(Ime::ImeWindow* window, Ime::EditSession* session) const {
+	if (!window) {
+		return;
+	}
+	HWND targetHwnd = compositionWindow(session);
+	if (!targetHwnd) {
+		targetHwnd = window->hwnd();
+	}
+	window->setFont(createFont(getWindowDpi(targetHwnd)), /*ownFont=*/true);
 }
 
 void TextService::closeClient() {

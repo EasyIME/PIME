@@ -334,6 +334,8 @@ func (s *Server) convertResponse(resp *pime.Response) map[string]interface{} {
 }
 
 // loadInputMethods 加载所有输入法
+// 每個 input_methods 目錄就是一個 Windows 輸入語言檔：一份 ime.json、一個
+// profile GUID，所以這裡只需註冊該目錄自己的 guid。
 func loadInputMethods(server *Server) {
 	// 获取当前目录
 	exePath, err := os.Executable()
@@ -377,20 +379,28 @@ func loadInputMethods(server *Server) {
 			continue
 		}
 
+		// 一個目錄一個語言檔：註冊自己的 guid 即可。
+		guids := []string{guid}
+
 		log.Printf("加载输入法: %s (%s)", name, guid)
 
 		// 根据输入法名称注册不同的服务实现
 		switch entry.Name() {
 		case "meow":
 			// 喵喵输入法
-			server.RegisterService(guid, func(client *pime.Client, g string) pime.TextService {
-				return meow.New(client)
-			})
-		case "rime":
-			// RIME 输入法
-			server.RegisterService(guid, func(client *pime.Client, g string) pime.TextService {
-				return rime.New(client)
-			})
+			for _, id := range guids {
+				server.RegisterService(id, func(client *pime.Client, g string) pime.TextService {
+					return meow.New(client)
+				})
+			}
+		case "rime", "rime-cn":
+			// RIME 输入法：兩個語言檔（zh-Hant-TW 與 zh-CN）共用同一個實作，
+			// 各自的 ime.json 只帶自己的 profile GUID。
+			for _, id := range guids {
+				server.RegisterService(id, func(client *pime.Client, g string) pime.TextService {
+					return rime.New(client)
+				})
+			}
 		default:
 			// 此仓库只有 meow 和 rime 的实现；未知目录保持未注册。
 			log.Printf("跳过未实现的输入法: %s (%s)", name, guid)

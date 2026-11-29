@@ -225,8 +225,9 @@ Function .onInit
 	; Check if an earlier uninstallation or update scheduled locked files or directories
 	; to be deleted on reboot. If so, reinstalling before rebooting will cause Windows
 	; Session Manager to wipe the newly installed files on the next restart.
-	!insertmacro CheckPendingFileRename "$INSTDIR" $R0
-	${If} $R0 == "True"
+	PIMEInstallerHelper::HasPendingFileRename "$INSTDIR"
+	Pop $R0
+	${If} $R0 == "1"
 		MessageBox MB_YESNO|MB_ICONEXCLAMATION $(PENDING_REBOOT_QUESTION) /SD IDYES IDYES +2
 		Quit
 		Reboot

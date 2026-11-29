@@ -34,6 +34,9 @@
 ; We need the MD5 plugin
 !addplugindir /x86-unicode "md5dll\UNICODE"
 
+; PIME installer helper plugin (built by CMake under build\installer\PIMEInstallerHelper\Release)
+!addplugindir /x86-unicode "..\build\installer\PIMEInstallerHelper\Release"
+
 !include "macros.nsh"
 
 Unicode true ; turn on Unicode (This requires NSIS 3.0)
@@ -108,6 +111,7 @@ var INST_NODE
 
 ; The table file of Liu input method
 var LIU_UNI_TAB_FILE
+var NEEDS_REBOOT
 
 ; Uninstall old versions
 Function uninstallOldVersion
@@ -120,8 +124,20 @@ Function uninstallOldVersion
 			MessageBox MB_OKCANCEL|MB_ICONQUESTION $(UNINSTALL_OLD) /SD IDOK IDOK +2
 			Abort ; this is skipped if the user select OK
 
+			; Detect multi-user sessions before unregistering so MUI_PAGE_FINISH can prompt
+			; for reboot instead of leaving another user's InputSwitch.dll/PIMELauncher stale.
+			PIMEInstallerHelper::NeedsRebootOnUninstall
+			Pop $R1
+			${If} $R1 != "0"
+				StrCpy $NEEDS_REBOOT "True"
+			${EndIf}
+
 			; Ask running PIMELauncher to quit gracefully
 			!insertmacro StopPIMELauncher
+
+			; Disable registered PIME profiles via InstallLayoutOrTipUserReg before
+			; unregistering the old DLL so upgrades from older releases do not crash InputSwitch.dll.
+			PIMEInstallerHelper::UnregisterLangProfiles
 
 			; Unregister COM objects (NSIS UnRegDLL command is broken and cannot be used)
 			!insertmacro UnregisterTextService 32 "$INSTDIR\x86\PIMETextService.dll"
@@ -221,6 +237,7 @@ Function .onInit
 	StrCpy $INST_PYTHON "False"
 	StrCpy $INST_CINBASE "False"
 	StrCpy $INST_NODE "False"
+	StrCpy $NEEDS_REBOOT "False"
 
 	; check if old version is installed and uninstall it first
 	Call uninstallOldVersion
@@ -514,6 +531,10 @@ Section "" Register
 	!insertmacro CreateCinBaseShortcut ${cheez} $(SET_CHEEZ) cheez
 
 	CreateShortCut "$SMPROGRAMS\$(PRODUCT_NAME)\$(UNINSTALL_PIME).lnk" "$INSTDIR\Uninstall.exe"
+
+	${If} $NEEDS_REBOOT == "True"
+		SetRebootFlag true
+	${EndIf}
 SectionEnd
 
 ;Assign language strings to sections
@@ -548,6 +569,13 @@ Section "Uninstall"
 	${If} ${RunningX64}
 	${OrIf} ${IsNativeARM64}
 		SetRegView 64 ; Disable WOW64 registry redirection on 64-bit systems
+	${EndIf}
+
+	; Check if another user is logged on before unregistering or deleting the DLL.
+	PIMEInstallerHelper::NeedsRebootOnUninstall
+	Pop $R1
+	${If} $R1 != "0"
+		SetRebootFlag true
 	${EndIf}
 
 	; Try to terminate running PIMELauncher and the server process

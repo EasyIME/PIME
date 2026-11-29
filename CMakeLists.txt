@@ -61,4 +61,16 @@ if(BUILD_TESTING)
     target_compile_features(PIMETextServiceJsonTest PRIVATE cxx_std_17)
     target_link_libraries(PIMETextServiceJsonTest PRIVATE gtest_main)
     add_test(NAME PIMETextServiceJsonTest COMMAND PIMETextServiceJsonTest)
+
+    add_executable(PIMEInstallerHelperTest
+        tests/installer_helpers_test.cpp
+        installer/PIMEInstallerHelper/PIMEInstallerHelper.cpp
+    )
+    target_include_directories(PIMEInstallerHelperTest PRIVATE
+        ${PROJECT_SOURCE_DIR}
+        ${PROJECT_SOURCE_DIR}/installer/PIMEInstallerHelper
+    )
+    target_compile_features(PIMEInstallerHelperTest PRIVATE cxx_std_17)
+    target_link_libraries(PIMEInstallerHelperTest PRIVATE libIME2_static gtest_main)
+    add_test(NAME PIMEInstallerHelperTest COMMAND PIMEInstallerHelperTest)
 endif()

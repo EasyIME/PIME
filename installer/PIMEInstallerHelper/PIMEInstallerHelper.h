@@ -22,9 +22,15 @@
 #define PIME_INSTALLER_HELPER_H
 
 #include <Windows.h>
+#include <cstddef>
 #include <string>
 
-namespace PIME::NsisPlugin {
+namespace PIME {
+
+// Pure helper exposed for unit testing REG_MULTI_SZ PendingFileRenameOperations parsing.
+bool containsPendingRenamePath(const wchar_t* multiSz, size_t wcharCount, const wchar_t* targetPath);
+
+namespace NsisPlugin {
 
 // Standard NSIS Unicode plugin stack node layout (matches NSIS pluginapi.h).
 struct NsisStackNode {
@@ -35,7 +41,8 @@ struct NsisStackNode {
 bool popString(NsisStackNode** stacktop, std::wstring& out);
 void pushString(NsisStackNode** stacktop, int stringSize, const wchar_t* text);
 
-} // namespace PIME::NsisPlugin
+} // namespace NsisPlugin
+} // namespace PIME
 
 // Exported as NSIS Unicode plugin entry points so both the installer and uninstaller
 // embed this self-contained DLL via !addplugindir, instead of calling exports in
@@ -58,6 +65,14 @@ void __cdecl UnregisterLangProfiles(HWND hwndParent,
                                     wchar_t* variables,
                                     PIME::NsisPlugin::NsisStackNode** stacktop,
                                     void* extra);
+
+// Pops a target path and pushes "1" if HKLM\...\PendingFileRenameOperations
+// schedules that exact path for rename or deletion on reboot, or "0" otherwise.
+void __cdecl HasPendingFileRename(HWND hwndParent,
+                                  int string_size,
+                                  wchar_t* variables,
+                                  PIME::NsisPlugin::NsisStackNode** stacktop,
+                                  void* extra);
 
 } // extern "C"
 

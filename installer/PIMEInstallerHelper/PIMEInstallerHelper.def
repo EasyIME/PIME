@@ -6,3 +6,5 @@ EXPORTS
     ; without relying on symbols in an already-installed PIMETextService.dll.
     NeedsRebootOnUninstall
     UnregisterLangProfiles
+    ; Replaces raw NSIS pointer arithmetic in macros.nsh for parsing PendingFileRenameOperations REG_MULTI_SZ.
+    HasPendingFileRename

@@ -21,10 +21,22 @@
 //
 
 #include "RpcPipe.h"
+#include <cstdio>
 #include <memory>
 #include <utility>
 
 namespace PIME {
+
+namespace {
+
+void logPipeConnectError(const wchar_t* step, const wchar_t* pipeName, DWORD error) {
+	wchar_t message[512];
+	swprintf_s(message, L"[PIME] %ls failed for %ls (err=%lu)\n",
+		step, pipeName ? pipeName : L"(null)", error);
+	::OutputDebugStringW(message);
+}
+
+} // namespace
 
 RpcPipe::RpcPipe() = default;
 
@@ -70,16 +82,22 @@ void RpcPipe::close() noexcept {
 
 RpcPipe RpcPipe::connect(const wchar_t* pipeName, int timeoutMs) {
 	HANDLE pipe = INVALID_HANDLE_VALUE;
-	if (WaitNamedPipeW(pipeName, timeoutMs)) {
-		pipe = CreateFileW(
-			pipeName,                        // lpFileName: named pipe path
-			GENERIC_READ | GENERIC_WRITE,    // dwDesiredAccess: bidirectional read/write access
-			0,                               // dwShareMode: prevent shared access
-			NULL,                            // lpSecurityAttributes: default security descriptor
-			OPEN_EXISTING,                   // dwCreationDisposition: open existing pipe instance
-			FILE_FLAG_OVERLAPPED,            // dwFlagsAndAttributes: overlapped mode for async I/O
-			NULL                             // hTemplateFile: no template file handle
-		);
+	if (!WaitNamedPipeW(pipeName, timeoutMs)) {
+		logPipeConnectError(L"WaitNamedPipeW", pipeName, ::GetLastError());
+		return RpcPipe(pipe);
+	}
+
+	pipe = CreateFileW(
+		pipeName,                        // lpFileName: named pipe path
+		GENERIC_READ | GENERIC_WRITE,    // dwDesiredAccess: bidirectional read/write access
+		0,                               // dwShareMode: prevent shared access
+		NULL,                            // lpSecurityAttributes: default security descriptor
+		OPEN_EXISTING,                   // dwCreationDisposition: open existing pipe instance
+		FILE_FLAG_OVERLAPPED,            // dwFlagsAndAttributes: overlapped mode for async I/O
+		NULL                             // hTemplateFile: no template file handle
+	);
+	if (pipe == INVALID_HANDLE_VALUE) {
+		logPipeConnectError(L"CreateFileW", pipeName, ::GetLastError());
 	}
 
 	return RpcPipe(pipe);

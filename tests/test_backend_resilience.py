@@ -157,5 +157,28 @@ class ServerResilienceTests(unittest.TestCase):
         append_error_log.assert_called_once()
 
 
+class ChewingConfigResilienceTests(unittest.TestCase):
+    def test_import_succeeds_when_config_dir_is_unwritable(self):
+        config_path = os.path.join(
+            PYTHON_DIR, "input_methods", "chewing", "chewing_config.py"
+        )
+        spec = importlib.util.spec_from_file_location(
+            "chewing_config_for_test", config_path
+        )
+        config_mod = importlib.util.module_from_spec(spec)
+
+        with tempfile.TemporaryDirectory() as temp_dir, \
+                mock.patch.dict(os.environ, {"APPDATA": temp_dir, "USERPROFILE": temp_dir}), \
+                mock.patch("os.makedirs", side_effect=PermissionError("denied")):
+            spec.loader.exec_module(config_mod)
+            cfg = config_mod.chewingConfig
+            self.assertEqual(cfg.fontSize, config_mod.DEF_FONT_SIZE)
+            self.assertTrue(cfg.autoLearn)
+            self.assertEqual(
+                cfg.getConfigDir(),
+                os.path.join(temp_dir, "PIME", "chewing"),
+            )
+
+
 if __name__ == "__main__":
     unittest.main()

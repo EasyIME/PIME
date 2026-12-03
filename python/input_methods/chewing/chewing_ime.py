@@ -27,6 +27,7 @@ import sys
 from ctypes import windll  # for ShellExecuteW() and GetAsyncKeyState()
 
 from .chewing_config import chewingConfig, SWITCH_LANG_WITH_BOTH_SHIFT, SWITCH_LANG_WITH_LEFT_SHIFT, SWITCH_LANG_WITH_RIGHT_SHIFT
+from .userphrase_migrate import migrate_userphrase_db
 import sqlite3
 
 
@@ -169,6 +170,10 @@ class ChewingTextService(TextService):
             search_paths = ";".join(
                 (cfg.getConfigDir(), CHEWING_DATA_DIR)).encode("UTF-8")
             user_phrase = cfg.getUserPhrase().encode("UTF-8")
+
+            # 先將 0.5.1 的 userphrase_v1 表格帶進 0.12 的四張表，
+            # 否則升級後第一個讀取該檔案的唯讀載入會回報空列表 (upstream #640)
+            migrate_userphrase_db(cfg.getUserPhrase())
 
             # 建立 ChewingContext，此處路徑需要 UTF-8 編碼
             try:

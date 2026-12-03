@@ -31,6 +31,10 @@ try:
 except ModuleNotFoundError:
     from chewing_config import chewingConfig
 from libchewing import ChewingContext, CHEWING_DATA_DIR
+try:
+    from input_methods.chewing.userphrase_migrate import migrate_userphrase_db
+except ModuleNotFoundError:
+    from userphrase_migrate import migrate_userphrase_db
 from ctypes import c_uint, byref, create_string_buffer
 
 config_dir = os.path.join(os.path.expandvars("%APPDATA%"), "PIME", "chewing")
@@ -45,6 +49,8 @@ SERVER_TIMEOUT = 120
 # 如此使用者變更設定後，可以比系統預設值有優先權
 search_paths = ";".join((chewingConfig.getConfigDir(), CHEWING_DATA_DIR)).encode("UTF-8")
 user_phrase = chewingConfig.getUserPhrase().encode("UTF-8")
+# 先將 0.5.1 的 userphrase_v1 表格帶進 0.12 的四張表，讓下面的唯讀載入也看得到資料
+migrate_userphrase_db(chewingConfig.getUserPhrase())
 # print(search_paths, user_phrase)
 chewing_ctx = ChewingContext(syspath = search_paths, userpath = user_phrase)  # new libchewing context
 

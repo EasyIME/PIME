@@ -1,6 +1,6 @@
 #![windows_subsystem = "windows"]
 
-use pimelauncher::backend_manager::BackendManager;
+use pimelauncher::backend_manager::{pime_logging_value, BackendManager};
 use pimelauncher::backend_registry::BackendRegistry;
 use pimelauncher::elevation;
 use pimelauncher::pipe_server;
@@ -161,28 +161,133 @@ USAGE:
 OPTIONS:
     /console            Open a console window with live DEBUG logs
     /log-file <PATH>    Dump DEBUG logs to the specified file (or /log-file=<PATH>)
+    EnableLogging=1     Without /console or /log-file, this HKLM\Software\PIME
+                        value selects %LOCALAPPDATA%\PIME\Logs\launcher.log
     /quit               Gracefully terminate running PIMELauncher instance
     /help, /?           Print this help message
 "#
     );
 }
 
-fn open_log_file(path_str: &str) -> Option<std::fs::File> {
-    let path = std::path::Path::new(path_str);
-    if let Some(parent) = path.parent() {
-        let _ = std::fs::create_dir_all(parent);
+/// The capped append-only writer behind the file layer: one live file
+/// plus `LOG_BACKUP_COUNT` numbered backups, in the `RotatingFileHandler`
+/// style of `python/server.py`.
+struct RotatingFile {
+    file: std::fs::File,
+    path: std::path::PathBuf,
+    written: u64,
+}
+
+impl RotatingFile {
+    fn open(path: &std::path::Path) -> std::io::Result<Self> {
+        if let Some(parent) = path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        let file = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path)?;
+        let written = file.metadata().map(|m| m.len()).unwrap_or(0);
+        Ok(Self {
+            file,
+            path: path.to_path_buf(),
+            written,
+        })
     }
-    match std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(path)
-    {
-        Ok(file) => Some(file),
+
+    /// `launcher.log` fills, becomes `launcher.log.1`; the previous `.1`
+    /// is replaced by the rename, so the folder holds at most the two files.
+    fn rotate(&mut self) -> std::io::Result<()> {
+        use std::io::Write;
+        self.file.flush()?;
+        let backup = format!("{}.{}", self.path.display(), LOG_BACKUP_SUFFIX);
+        std::fs::rename(&self.path, &backup)?;
+        self.file = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&self.path)?;
+        self.written = 0;
+        Ok(())
+    }
+}
+
+impl std::io::Write for RotatingFile {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        if self.written >= LOG_MAX_BYTES {
+            self.rotate()?;
+        }
+        let n = self.file.write(buf)?;
+        self.written += n as u64;
+        Ok(n)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.file.flush()
+    }
+}
+
+fn open_log_file(path_str: &str) -> Option<RotatingFile> {
+    match RotatingFile::open(std::path::Path::new(path_str)) {
+        Ok(writer) => Some(writer),
         Err(e) => {
             eprintln!("Failed to open log file {}: {}", path_str, e);
             None
         }
     }
+}
+
+/// Cap for the default launcher trace file, in the `LOG_MAX_BYTES` /
+/// `LOG_BACKUP_COUNT` style of `python/server.py`: one rotation backup
+/// keeps the Logs folder bounded beside `python_backend.log`. The cap is
+/// per-process and the watchdog and its worker each run one writer into the
+/// same file, so the live `launcher.log` is bounded by `2 * LOG_MAX_BYTES`.
+const LOG_MAX_BYTES: u64 = 1_000_000;
+/// How many numbered backups the writer keeps, the `backupCount` of the
+/// `RotatingFileHandler` style; read by the size-cap test beside the live
+/// file, while the rename itself uses [`LOG_BACKUP_SUFFIX`].
+#[cfg(test)]
+const LOG_BACKUP_COUNT: u32 = 1;
+/// The suffix of the one numbered backup: `launcher.log` rotates to
+/// `launcher.log.1`, the index this writer renames to.
+const LOG_BACKUP_SUFFIX: u32 = 1;
+
+/// Maps the install-time `EnableLogging` value to the default trace path:
+/// `"1"` is on, `"0"`, an unknown value, or the empty string (no value read)
+/// is off.
+fn default_log_path_for(value: &str) -> Option<String> {
+    if value != "1" {
+        return None;
+    }
+    let local = std::env::var("LOCALAPPDATA").ok()?;
+    Some(
+        std::path::Path::new(&local)
+            .join("PIME")
+            .join("Logs")
+            .join("launcher.log")
+            .display()
+            .to_string(),
+    )
+}
+
+/// The default trace path comes from the one install-time answer, read by
+/// the shared `pime_logging_value` helper (same key, value name and
+/// `KEY_WOW64_64KEY` view as the child-env entry beside it).
+fn default_log_path() -> Option<String> {
+    default_log_path_for(pime_logging_value().as_str())
+}
+
+/// The file layer's path for one parsed argument set, the rule `setup_logging`
+/// applies: an explicit `/log-file` wins, else the install-time default
+/// answers only when neither `/console` nor `/log-file` was given, so an
+/// explicit `/console` run prints to the console and writes no file.
+fn log_path_for(args: &LauncherArgs) -> Option<String> {
+    if let Some(path) = &args.log_file {
+        return Some(path.clone());
+    }
+    if args.show_console {
+        return None;
+    }
+    default_log_path()
 }
 
 fn setup_logging(args: &LauncherArgs) {
@@ -196,14 +301,12 @@ fn setup_logging(args: &LauncherArgs) {
             .with_writer(std::io::stdout)
     });
 
-    let file_layer = match &args.log_file {
-        Some(path) => open_log_file(path).map(|file| {
-            tracing_subscriber::fmt::layer()
-                .with_ansi(false)
-                .with_writer(std::sync::Mutex::new(file))
-        }),
-        None => None,
-    };
+    let log_path = log_path_for(args);
+    let file_layer = log_path.as_deref().and_then(open_log_file).map(|file| {
+        tracing_subscriber::fmt::layer()
+            .with_ansi(false)
+            .with_writer(std::sync::Mutex::new(file))
+    });
 
     let level = if console_layer.is_some() || file_layer.is_some() {
         LevelFilter::DEBUG
@@ -469,5 +572,118 @@ mod tests {
         let args6 = vec!["PIMELauncher.exe".into(), "/log-file".into()];
         let p6 = LauncherArgs::parse(&args6);
         assert_eq!(p6.log_file, None);
+    }
+
+    #[test]
+    fn test_default_log_path_follows_registry_value() {
+        // The install-time "EnableLogging" value decides the default file:
+        // "1" yields the launcher trace beside python_backend.log,
+        // "0" or an absent value writes nothing.
+        let on = default_log_path_for("1").expect("value 1 turns the default on");
+        assert!(
+            on.ends_with(r"PIME\Logs\launcher.log") || on.ends_with("PIME/Logs/launcher.log"),
+            "unexpected default path {on}"
+        );
+        // Distinct from the backend log and its .1-.3 backups by base name.
+        let name = std::path::Path::new(&on)
+            .file_name()
+            .and_then(|n| n.to_str())
+            .map(|s| s.to_string());
+        assert_eq!(name.as_deref(), Some("launcher.log"));
+        assert_ne!(name.as_deref(), Some("python_backend.log"));
+        assert_eq!(default_log_path_for("0"), None);
+        assert_eq!(default_log_path_for(""), None);
+        assert_eq!(default_log_path_for("2"), None);
+    }
+
+    #[test]
+    fn test_log_path_for_follows_the_three_arms() {
+        // /console alone: the console layer prints and no file is created —
+        // the install-time default applies only when neither /console nor
+        // /log-file was given.
+        let console = LauncherArgs {
+            show_console: true,
+            ..Default::default()
+        };
+        assert_eq!(log_path_for(&console), None);
+
+        // An explicit /log-file still wins, over the console arm and over
+        // the install-time default alike.
+        let explicit = LauncherArgs {
+            show_console: true,
+            log_file: Some("custom.log".to_string()),
+            ..Default::default()
+        };
+        assert_eq!(log_path_for(&explicit).as_deref(), Some("custom.log"));
+
+        // A bare run answers exactly the registry-backed default.
+        assert_eq!(log_path_for(&LauncherArgs::default()), default_log_path());
+    }
+
+    #[test]
+    fn test_registry_backed_default_is_coherent() {
+        // Drives the real `RegGetValueW` path end to end: the computed
+        // default is either absent (no value yet, e.g. a fresh runner) or
+        // the one path shape the ticket fixes. The value lives on the
+        // HKLM side only; the 64-bit view is forced by the flags above.
+        if let Some(path) = default_log_path() {
+            assert!(
+                path.ends_with(r"PIME\Logs\launcher.log")
+                    || path.ends_with("PIME/Logs/launcher.log"),
+                "unexpected default path {path}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_file_layer_writes_one_file_per_process() {
+        use tracing_subscriber::layer::SubscriberExt;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("launcher.log");
+        let layer = tracing_subscriber::fmt::layer()
+            .with_ansi(false)
+            .with_writer(std::sync::Mutex::new(RotatingFile::open(&path).unwrap()));
+        let subscriber = tracing_subscriber::registry().with(layer);
+        tracing::subscriber::with_default(subscriber, || {
+            for i in 0..5 {
+                info!("spawn line {i}");
+            }
+        });
+        // The watchdog respawn reuses the one layer: five lines, still one file.
+        let files: Vec<_> = std::fs::read_dir(dir.path())
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        assert_eq!(files.len(), 1);
+        let body = std::fs::read_to_string(&path).unwrap();
+        assert_eq!(body.lines().count(), 5);
+        assert!(body.contains("spawn line 0"));
+        assert!(body.contains("spawn line 4"));
+    }
+
+    #[test]
+    fn test_file_layer_caps_size_and_keeps_one_backup() {
+        use tracing_subscriber::layer::SubscriberExt;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("launcher.log");
+        let layer = tracing_subscriber::fmt::layer()
+            .with_ansi(false)
+            .with_writer(std::sync::Mutex::new(RotatingFile::open(&path).unwrap()));
+        let subscriber = tracing_subscriber::registry().with(layer);
+        tracing::subscriber::with_default(subscriber, || {
+            for _ in 0..(LOG_MAX_BYTES / 80 + 10) {
+                info!("0123456789012345678901234567890123456789012345678901234567");
+            }
+        });
+        // Bound beside python_backend.log: the live file plus exactly
+        // `LOG_BACKUP_COUNT` numbered backups, no fifth unbounded file.
+        let files: Vec<_> = std::fs::read_dir(dir.path())
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        assert_eq!(files.len(), (LOG_BACKUP_COUNT + 1) as usize);
+        assert!(std::fs::metadata(&path).unwrap().len() <= LOG_MAX_BYTES);
+        assert!(dir.path().join("launcher.log.1").exists());
+        assert!(!dir.path().join("launcher.log.2").exists());
     }
 }

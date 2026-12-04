@@ -28,6 +28,10 @@ sys.path.append(os.path.dirname(__file__))
 
 from serviceManager import TextServiceManager
 
+# The one install-time answer lives in the leaf ``logflag`` beside the two
+# readers; this is the name the server module exposes for it.
+from logflag import LOGGING_ENABLED as PIME_LOGGING_ENABLED  # noqa: F401
+
 
 def append_error_log(message):
     try:

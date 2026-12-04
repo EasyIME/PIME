@@ -304,6 +304,7 @@ impl BackendManager {
             .creation_flags(CREATE_NO_WINDOW)
             .env("PYTHONIOENCODING", "utf-8:ignore")
             .env("PYTHONUNBUFFERED", "1")
+            .env("PIME_LOGGING", pime_logging_value())
             .stdin(std::process::Stdio::piped())
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::piped())
@@ -464,6 +465,43 @@ impl BackendManager {
     }
 }
 
+/// The one install-time answer: the value ``EnableLogging`` under
+/// ``HKLM\Software\PIME``, written by the installer as "1" (on) or "0" (off).
+/// Read in the 64-bit view (``KEY_WOW64_64KEY``) because the installer writes
+/// it with ``SetRegView 64`` while this i686 launcher's plain reads are
+/// WOW64-redirected and would miss it. Any other state — absent value,
+/// unreadable key — reads as off, matching the Python side's default.
+pub fn pime_logging_value() -> String {
+    use windows::core::w;
+    use windows::Win32::System::Registry::{
+        RegGetValueW, HKEY_LOCAL_MACHINE, KEY_WOW64_64KEY, REG_ROUTINE_FLAGS, RRF_RT_REG_SZ,
+    };
+
+    let hklm = HKEY_LOCAL_MACHINE;
+    // RRF_RT_REG_SZ == 2, KEY_WOW64_64KEY == 0x100: one REG_SZ read, 64-bit view.
+    let flags = RRF_RT_REG_SZ.0 | KEY_WOW64_64KEY.0;
+    let mut buffer = [0u16; 8];
+    let mut size = (buffer.len() * 2) as u32;
+    let read = unsafe {
+        RegGetValueW(
+            hklm,
+            w!("Software\\PIME"),
+            w!("EnableLogging"),
+            REG_ROUTINE_FLAGS(flags),
+            None,
+            Some(buffer.as_mut_ptr() as *mut core::ffi::c_void),
+            Some(&mut size),
+        )
+    };
+    if read.is_ok() {
+        let chars = (size as usize / 2).min(buffer.len());
+        if String::from_utf16_lossy(&buffer[..chars]).trim_end_matches('\0') == "1" {
+            return "1".to_string();
+        }
+    }
+    "0".to_string()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -560,5 +598,20 @@ mod tests {
         // Verify pending request for disconnected client was purged
         let map = pending_requests.lock().unwrap();
         assert!(!map.contains_key(&(client_id.to_string(), 42)));
+    }
+
+    #[test]
+    fn pime_logging_value_answers_one_or_zero() {
+        // The one install-time answer reaches the child env as a literal:
+        // "1" on, "0" off; any other registry state reads as off.
+        let answer = pime_logging_value();
+        assert!(answer == "1" || answer == "0", "got {answer:?}");
+        // The read forces the 64-bit view unconditionally: the shipped
+        // i686 build is WOW64-redirected, so a plain read would miss the
+        // value the installer wrote with `SetRegView 64`.
+        // 258 = RRF_RT_REG_SZ (2) | KEY_WOW64_64KEY (256), as declared in
+        // the pinned `windows` 0.52 crate source.
+        use windows::Win32::System::Registry::{KEY_WOW64_64KEY, RRF_RT_REG_SZ};
+        assert_eq!(RRF_RT_REG_SZ.0 | KEY_WOW64_64KEY.0, 258);
     }
 }

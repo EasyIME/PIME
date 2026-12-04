@@ -67,6 +67,7 @@ var cinCount = {};
 var CONFIG_URL = '/config';
 var VERSION_URL = '/version.txt';
 var KEEP_ALIVE_URL = '/keep_alive';
+var LOGS_URL = '/logs';
 var hasInnerText = (document.getElementsByTagName("body")[0].innerText !== undefined) ? true : false;
 
 var symbolsChanged = false;
@@ -148,6 +149,51 @@ function loadConfig() {
     }, "json");
 }
 loadConfig();
+
+// The paste-back log block, served by /logs (python/cinbase/configtool.py).
+// The four sections are always present, so this is one straight join: a
+// missing file simply contributes no lines.
+var logsText = "";
+
+function formatLogs(data) {
+    var lines = [];
+    var i;
+    var key;
+    lines.push("backendLog:");
+    for (i = 0; i < (data.backendLog || []).length; ++i) {
+        lines.push(data.backendLog[i]);
+    }
+    lines.push("launcherLog:");
+    for (i = 0; i < (data.launcherLog || []).length; ++i) {
+        lines.push(data.launcherLog[i]);
+    }
+    lines.push("debug:");
+    var debug = data.debug || {};
+    for (key in debug) {
+        if (debug.hasOwnProperty(key)) {
+            lines.push("  " + key + " = " + JSON.stringify(debug[key]));
+        }
+    }
+    lines.push("engineLogs: " + data.engineLogs);
+    return lines.join("\n");
+}
+
+function showLogs() {
+    if (document.getElementById("logs_preview")) {
+        setElementText("logs_preview", logsText);
+    } else {
+        // the config.htm fragment that holds the container may land later
+        window.setTimeout(showLogs, 100);
+    }
+}
+
+function loadLogs() {
+    $.get(LOGS_URL, function(data, status) {
+        logsText = formatLogs(data);
+        showLogs();
+    }, "json");
+}
+loadLogs();
 
 function saveConfig(callbackFunc) {
     var checkState = true
@@ -444,6 +490,7 @@ function pageWait() {
 
 function pageReady() {
     updateCinCountElements();
+    showLogs();
     $('[data-toggle="popover"]').popover()
 
     $("#symbols").val(symbolsData);

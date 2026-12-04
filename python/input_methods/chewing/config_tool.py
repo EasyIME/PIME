@@ -32,6 +32,13 @@ except ModuleNotFoundError:
     from chewing_config import chewingConfig
 from libchewing import ChewingContext, CHEWING_DATA_DIR
 from ctypes import c_uint, byref, create_string_buffer
+# the four-section preview reads its files through the one leaf module
+# beside pimepaths; this tool keeps only its own LogsHandler and config dir.
+# LOG_TAIL_LINES and _is_engine_log ride along as this module's own names:
+# the page pins read them here.
+from logpreview import (  # noqa: F401
+    LOG_TAIL_LINES, _debug_log_dict, _engine_log_count, _is_engine_log, _log_tail,
+    localappdata)
 
 config_dir = os.path.join(os.path.expandvars("%APPDATA%"), "PIME", "chewing")
 localdata_dir = os.path.join(os.path.expandvars("%LOCALAPPDATA%"), "PIME", "chewing")
@@ -247,6 +254,32 @@ class UserPhraseFileHandler(BaseHandler):
         except:
             self.write("詞庫格式錯誤，可能檔案損毀或選到錯誤的檔案，請按上一頁返回")
 
+
+class LogsHandler(BaseHandler):
+    """The paste-back log text for the settings page, one bounded tail per file.
+
+    Every section is present even when its file is missing — a named empty,
+    never an omitted key and never an error — so the page renders one block
+    with no branching. The rime engine is a count, not contents: its newest-N
+    prune already bounds those files and they are not ours to reformat.
+    """
+
+    @tornado.web.authenticated
+    def get(self):
+        logs_dir = os.path.join(localappdata(), "PIME", "Logs")
+        self.write({
+            "backendLog": _log_tail(os.path.join(logs_dir, "python_backend.log")),
+            "launcherLog": _log_tail(os.path.join(logs_dir, "launcher.log")),
+            "debug": _debug_log_dict(os.path.join(chewingConfig.getConfigDir(), "debug.json")),
+            "engineLogs": _engine_log_count(),
+        })
+
+    # the same authenticated shape as /config: an anonymous non-GET is a 403
+    @tornado.web.authenticated
+    def post(self):
+        self.get()
+
+
 class LoginHandler(BaseHandler):
 
     def post(self, page_name):
@@ -277,6 +310,7 @@ class ConfigApp(tornado.web.Application):
             (r"/config", ConfigHandler),  # main configuration handler
             (r"/user_phrases", UserPhraseHandler),  # user phrase editor
             (r"/user_phrase_file", UserPhraseFileHandler),  # export user phrase
+            (r"/logs", LogsHandler),  # the paste-back log preview
             (r"/keep_alive", KeepAliveHandler),  # keep the api server alive
             (r"/login/(.*)", LoginHandler),  # authentication
         ]

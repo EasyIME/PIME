@@ -264,6 +264,13 @@ Section $(SECTION_MAIN) SecMain
 	File "..\build\PIMELauncher\PIMELauncher.exe"
 SectionEnd
 
+; The beta-log decision: one box on the components page, ticked by default in
+; both install types; the Register section writes its answer beside the
+; installation-folder entry so the launcher and the backend share one value.
+Section $(LOGGING) logging
+	SectionIn 1 2
+SectionEnd
+
 SectionGroup /e $(PYTHON_SECTION_GROUP) python_section_group
 	SectionGroup /e $(PYTHON_CHT_SECTION_GROUP) python_cht_section_group
 		Section $(CHEWING) chewing
@@ -480,6 +487,14 @@ Section "" Register
 
 	;Store installation folder in the registry
 	WriteRegStr HKLM "Software\PIME" "" $INSTDIR
+	; The beta-log checkbox from the components page: one value for both
+	; readers, written in both the fresh and the upgrade arm so no stale
+	; answer survives. Same 64-bit registry view as the entry above.
+	${If} ${SectionIsSelected} ${logging}
+		WriteRegStr HKLM "Software\PIME" "EnableLogging" "1"
+	${Else}
+		WriteRegStr HKLM "Software\PIME" "EnableLogging" "0"
+	${EndIf}
 	;Write an entry to Add & Remove applications
 	WriteRegStr HKLM "${PRODUCT_UNINST_KEY}" "DisplayName" $(PRODUCT_NAME)
 	WriteRegStr HKLM "${PRODUCT_UNINST_KEY}" "UninstallString" '"$INSTDIR\uninstall.exe"'
@@ -519,6 +534,7 @@ SectionEnd
 ;Assign language strings to sections
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
 	!insertmacro MUI_DESCRIPTION_TEXT ${SecMain} $(SecMain_DESC)
+	!insertmacro MUI_DESCRIPTION_TEXT ${logging} $(logging_DESC)
 	!insertmacro MUI_DESCRIPTION_TEXT ${python_section_group} $(PYTHON_SECTION_GROUP_DESC)
 	!insertmacro MUI_DESCRIPTION_TEXT ${python_cht_section_group} $(PYTHON_CHT_SECTION_GROUP_DESC)
 	!insertmacro MUI_DESCRIPTION_TEXT ${python_chs_section_group} $(PYTHON_CHS_SECTION_GROUP_DESC)

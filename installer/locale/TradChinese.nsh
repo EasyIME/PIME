@@ -18,6 +18,7 @@
 !insertmacro LANG_STRING UNINSTALL_OLD "偵測到已安裝舊版，是否要移除舊版後繼續安裝新版？"
 
 !insertmacro LANG_STRING SECTION_MAIN "PIME 輸入法平台"
+!insertmacro LANG_STRING LOGGING "啟用測試日誌"
 !insertmacro LANG_STRING PYTHON_SECTION_GROUP "Python 輸入法模組"
 !insertmacro LANG_STRING PYTHON_CHT_SECTION_GROUP "中文繁體"
 !insertmacro LANG_STRING PYTHON_CHS_SECTION_GROUP "中文簡體"
@@ -46,6 +47,7 @@
 !insertmacro LANG_STRING CANNOT_INSTALL_LIU "缺少 liu-uni.tab 表格檔，無法安裝蝦米輸入法。"
 
 !insertmacro LANG_STRING SecMain_DESC "安裝 $(PRODUCT_NAME) 主程式到你的電腦裏。"
+!insertmacro LANG_STRING logging_DESC "寫出診斷日誌，方便回報測試版問題；取消勾選則不寫入。"
 !insertmacro LANG_STRING PYTHON_SECTION_GROUP_DESC "Python 輸入法模組"
 !insertmacro LANG_STRING PYTHON_CHT_SECTION_GROUP_DESC "中文繁體"
 !insertmacro LANG_STRING PYTHON_CHS_SECTION_GROUP_DESC "中文簡體"

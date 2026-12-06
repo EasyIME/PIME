@@ -29,16 +29,14 @@ from ctypes import windll
 from .cin import Cin
 from .rcin import RCin
 from .hcin import HCin
-from .swkb import swkb
-from .symbols import symbols
-from .dsymbols import dsymbols
-from .fsymbols import fsymbols
-from .msymbols import msymbols
-from .flangs import flangs
-from .phrase import phrase
-from .userphrase import userphrase
+from .aux_tables import (
+    AUX_TABLE_NAMES,
+    EXTENDTABLE_SPEC,
+    load_aux_tables,
+    load_json_table,
+    load_text_table,
+)
 from .emoji import emoji
-from .extendtable import extendtable
 import concurrent.futures
 from .config import SWITCH_LANG_WITH_BOTH_SHIFT, SWITCH_LANG_WITH_LEFT_SHIFT, SWITCH_LANG_WITH_RIGHT_SHIFT
 from .cintablebase import CinTableBase
@@ -3076,58 +3074,17 @@ class CinBase:
         # 所有 CheCJTextService 共享一份輸入法碼表
         cbTS.selCinType = cfg.selCinType
 
-        if hasattr(cbTS, 'swkb'):
-            del cbTS.swkb
-        if hasattr(cbTS, 'symbols'):
-            del cbTS.symbols
-        if hasattr(cbTS, 'fsymbols'):
-            del cbTS.fsymbols
-        if hasattr(cbTS, 'flangs'):
-            del cbTS.flangs
-        if hasattr(cbTS, 'userphrase'):
-            del cbTS.userphrase
-        if hasattr(cbTS, 'msymbols'):
-            del cbTS.msymbols
-        if hasattr(cbTS, 'extendtable'):
-            del cbTS.extendtable
-        if hasattr(cbTS, 'dsymbols'):
-            del cbTS.dsymbols
+        for table_name in AUX_TABLE_NAMES:
+            if hasattr(cbTS, table_name):
+                delattr(cbTS, table_name)
 
         self.applyConfig(cbTS) # 套用其餘的使用者設定
-        
+
         datadirs = (cfg.getConfigDir(), cfg.getDataDir())
-        swkbPath = cfg.findFile(datadirs, "swkb.dat")
-        with io.open(swkbPath, 'r', encoding='utf-8') as fs:
-            cbTS.swkb = swkb(fs)
-
-        symbolsPath = cfg.findFile(datadirs, "symbols.dat")
-        with io.open(symbolsPath, 'r', encoding='utf-8') as fs:
-            cbTS.symbols = symbols(fs)
-
-        fsymbolsPath = cfg.findFile(datadirs, "fsymbols.dat")
-        with io.open(fsymbolsPath, 'r', encoding='utf-8') as fs:
-            cbTS.fsymbols = fsymbols(fs)
-
-        flangsPath = cfg.findFile(datadirs, "flangs.dat")
-        with io.open(flangsPath, 'r', encoding='utf-8') as fs:
-            cbTS.flangs = flangs(fs)
-
-        userphrasePath = cfg.findFile(datadirs, "userphrase.dat")
-        with io.open(userphrasePath, 'r', encoding='utf-8') as fs:
-            cbTS.userphrase = userphrase(fs)
-
-        msymbolsPath = cfg.findFile(datadirs, "msymbols.json")
-        with io.open(msymbolsPath, 'r', encoding='utf-8') as fs:
-            cbTS.msymbols = msymbols(fs)
-
-        extendtablePath = cfg.findFile(datadirs, "extendtable.dat")
-        with io.open(extendtablePath, 'r', encoding='utf8') as fs:
-            cbTS.extendtable = extendtable(fs)
-
-        if cbTS.useDayiSymbols:
-            dsymbolsPath = cfg.findFile(datadirs, "dsymbols.json")
-            with io.open(dsymbolsPath, 'r', encoding='utf8') as fs:
-                cbTS.dsymbols = dsymbols(fs)
+        for table_name, table in load_aux_tables(
+            cfg.findFile, datadirs, include_dayi=cbTS.useDayiSymbols
+        ).items():
+            setattr(cbTS, table_name, table)
 
         if not PhraseData.phrase and not PhraseData.loading:
             loadPhraseData = LoadPhraseData(cbTS, PhraseData)
@@ -3328,7 +3285,7 @@ class CinBase:
                     del cbTS.extendtable
                 extendtablePath = cfg.findFile(datadirs, "extendtable.dat")
                 with io.open(extendtablePath, encoding='utf-8') as fs:
-                    cbTS.extendtable = extendtable(fs)
+                    cbTS.extendtable = load_text_table(fs, EXTENDTABLE_SPEC)
             if reLoadCinTable:
                 cbTS.reLoadCinTable = True
             loadCinFile = LoadCinTable(cbTS, CinTable)
@@ -3371,7 +3328,7 @@ class LoadPhraseData(threading.Thread):
 
             phrasePath = cfg.findFile(datadirs, "phrase.json")
             with io.open(phrasePath, 'r', encoding='utf8') as fs:
-                self.PhraseData.phrase = phrase(fs)
+                self.PhraseData.phrase = load_json_table(fs)
         except Exception:
             pass
         finally:
@@ -3427,7 +3384,7 @@ class LoadCinTable:
             datadirs = (self.cbTS.cfg.getConfigDir(), self.cbTS.cfg.getDataDir())
             extendtable_path = self.cbTS.cfg.findFile(datadirs, "extendtable.dat")
             with io.open(extendtable_path, encoding='utf-8') as fs:
-                return extendtable(fs)
+                return load_text_table(fs, EXTENDTABLE_SPEC)
         return {}
 
     def _load_table(self, jsonPath, selCinFile):

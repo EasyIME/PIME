@@ -21,6 +21,7 @@
 //
 
 #include "RpcPipe.h"
+#include "RpcDeadline.h"
 #include <memory>
 #include <utility>
 
@@ -127,8 +128,14 @@ bool RpcPipe::callRpc(const std::string& serializedRequest, std::string& seriali
 		request += '\n';
 	}
 
+	const std::uint64_t deadlineMs = computeRpcDeadlineMs(::GetTickCount64(), timeoutMs);
+	const int writeBudgetMs = remainingRpcTimeoutMs(deadlineMs, ::GetTickCount64());
+	if (writeBudgetMs <= 0) {
+		return false;
+	}
+
 	DWORD wlen = 0;
-	if (!callPipeIO(false, (void*)request.data(), static_cast<DWORD>(request.size()), &wlen, timeoutMs)) {
+	if (!callPipeIO(false, (void*)request.data(), static_cast<DWORD>(request.size()), &wlen, writeBudgetMs)) {
 		return false;
 	}
 
@@ -147,7 +154,12 @@ bool RpcPipe::callRpc(const std::string& serializedRequest, std::string& seriali
 			return false;
 		}
 
-		if (!callPipeIO(true, buf, sizeof(buf), &rlen, timeoutMs) || rlen == 0) {
+		const int readBudgetMs = remainingRpcTimeoutMs(deadlineMs, ::GetTickCount64());
+		if (readBudgetMs <= 0) {
+			return false;
+		}
+
+		if (!callPipeIO(true, buf, sizeof(buf), &rlen, readBudgetMs) || rlen == 0) {
 			return false;
 		}
 		readBuffer_.append(buf, rlen);

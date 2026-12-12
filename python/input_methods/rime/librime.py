@@ -414,7 +414,7 @@ class RimeStyle:
                 if ID_SCHEMA_LIST == d["id"]:
                     d["submenu"] = self.get_schema_list()
                 elif ID_SYNC_DIR == d["id"]:
-                    d["enabled"] = os.path.isdir(rime.get_sync_dir().decode(ENC))
+                    d["enabled"] = os.path.isdir(rime.get_sync_dir().decode("mbcs", "replace"))
             elif uri:
                 d["id"] = ID_URI + len(self.uris)
                 self.uris.append(uri.decode("UTF-8"))

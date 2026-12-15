@@ -26,6 +26,7 @@
 #include <libIME2/src/TextService.h>
 
 #include <nlohmann/json.hpp>
+#include <cstdint>
 #include <string>
 #include <unordered_map>
 #include <memory>
@@ -96,8 +97,9 @@ private:
 	void startAsyncConnect();
 	static std::wstring getPipeName(const wchar_t* baseName);
 
-	static constexpr int kDefaultRpcTimeoutMs = 2000;
-	static constexpr int kServerStartupTimeoutMs = 15000;
+	static constexpr int kDefaultRpcTimeoutMs = 1000;
+	static constexpr int kDeactivateRpcTimeoutMs = 250;
+	static constexpr std::uint64_t kReconnectCooldownMs = 1000;
 
 	nlohmann::json createRpcRequest(const char* methodName);
 	bool callRpcMethod(nlohmann::json& request, nlohmann::json& response, int timeoutMs = kDefaultRpcTimeoutMs);
@@ -130,6 +132,7 @@ private:
 	unsigned int nextSeqNum_;
 	bool isActivated_;
 	State state_;
+	std::uint64_t lastConnectFailureMs_;
 };
 
 }

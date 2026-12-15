@@ -20,6 +20,7 @@
 #include "PIMEClient.h"
 #include "CompositionCursor.h"
 #include "JsonUtils.h"
+#include "ReconnectCooldown.h"
 #include "libIME2/src/Utils.h"
 #include <algorithm>
 #include <nlohmann/json.hpp>
@@ -60,6 +61,7 @@ Client::Client(TextService* service, REFIID langProfileGuid):
 	nextSeqNum_(0),
 	isActivated_(false),
 	state_(State::Disconnected),
+	lastConnectFailureMs_(0),
 	guid_{ uuidToString(langProfileGuid) } {
 }
 
@@ -395,7 +397,9 @@ bool Client::ensureConnected() {
 		return true;
 	}
 	if (state_ == State::Disconnected && isActivated_) {
-		startAsyncConnect();
+		if (shouldAttemptReconnect(lastConnectFailureMs_, ::GetTickCount64(), kReconnectCooldownMs)) {
+			startAsyncConnect();
+		}
 	}
 	return false;
 }
@@ -403,12 +407,13 @@ bool Client::ensureConnected() {
 // handlers for the text service
 void Client::onActivate() {
 	isActivated_ = true;
+	lastConnectFailureMs_ = 0;
 	if (state_ == State::Ready) {
 		json req = createRpcRequest("onActivate");
 		req["isKeyboardOpen"] = textService_->isKeyboardOpened();
 
 		json ret;
-		callRpcMethod(req, ret, kServerStartupTimeoutMs);
+		callRpcMethod(req, ret, kDefaultRpcTimeoutMs);
 		if (handleRpcResponse(ret)) {
 		}
 		return;
@@ -420,6 +425,7 @@ void Client::onActivate() {
 void Client::onDeactivate() {
 	isActivated_ = false;
 	state_ = State::Disconnected;
+	lastConnectFailureMs_ = 0;
 	if (connector_) {
 		connector_->cancel();
 		connector_.reset();
@@ -428,7 +434,7 @@ void Client::onDeactivate() {
 	if (pipe_.isValid()) {
 		json req = createRpcRequest("onDeactivate");
 		json ret;
-		callRpcMethod(req, ret);
+		callRpcMethod(req, ret, kDeactivateRpcTimeoutMs);
 		if (handleRpcResponse(ret)) {
 		}
 		pipe_.close();
@@ -711,6 +717,7 @@ void Client::startAsyncConnect() {
 		if (pipe.isValid()) {
 			pipe_ = std::move(pipe);
 			nextSeqNum_ = 2; // seqNum 1 was used by init
+			lastConnectFailureMs_ = 0;
 			// Mark Ready before handling init response so any compartment updates
 			// or callbacks check ensureConnected() successfully:
 			state_ = State::Ready;
@@ -725,11 +732,13 @@ void Client::startAsyncConnect() {
 		}
 		else {
 			state_ = State::Disconnected;
+			lastConnectFailureMs_ = (std::max)(std::uint64_t{ 1 }, static_cast<std::uint64_t>(::GetTickCount64()));
 		}
 	});
 	if (!started) {
 		connector_.reset();
 		state_ = State::Disconnected;
+		lastConnectFailureMs_ = (std::max)(std::uint64_t{ 1 }, static_cast<std::uint64_t>(::GetTickCount64()));
 	}
 }
 

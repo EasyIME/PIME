@@ -1,0 +1,8 @@
+LIBRARY PIMEInstallerHelper
+
+EXPORTS
+    ; NSIS Unicode plugin exports embedded in the installer/uninstaller via !addplugindir.
+    ; Exported from a standalone helper DLL so upgrades from older PIME versions work
+    ; without relying on symbols in an already-installed PIMETextService.dll.
+    NeedsRebootOnUninstall
+    UnregisterLangProfiles

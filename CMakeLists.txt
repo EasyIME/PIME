@@ -42,6 +42,7 @@ if("${CMAKE_SIZEOF_VOID_P}" EQUAL "4")
     FetchContent_MakeAvailable(Corrosion)
 
     add_subdirectory(${PROJECT_SOURCE_DIR}/PIMELauncher)
+    add_subdirectory(${PROJECT_SOURCE_DIR}/installer/PIMEInstallerHelper)
 endif("${CMAKE_SIZEOF_VOID_P}" EQUAL "4")
 
 include(CTest)

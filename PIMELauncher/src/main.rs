@@ -96,20 +96,109 @@ async fn run_watchdog(original_args: &[String]) {
     }
 }
 
-fn signal_quit_event() {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum QuitOpenError {
+    NotRunning,
+    AccessDenied,
+    Other(u32),
+}
+
+fn classify_quit_open_error(win32_error: u32) -> QuitOpenError {
+    use windows::Win32::Foundation::{ERROR_ACCESS_DENIED, ERROR_FILE_NOT_FOUND};
+    match win32_error {
+        x if x == ERROR_FILE_NOT_FOUND.0 => QuitOpenError::NotRunning,
+        x if x == ERROR_ACCESS_DENIED.0 => QuitOpenError::AccessDenied,
+        other => QuitOpenError::Other(other),
+    }
+}
+
+fn win32_error_from_hresult(hr: windows::core::HRESULT) -> Option<u32> {
+    let raw = hr.0 as u32;
+    if (raw & 0xFFFF_0000) == 0x8007_0000 {
+        Some(raw & 0xFFFF)
+    } else {
+        None
+    }
+}
+
+fn to_utf16_z(s: &str) -> Vec<u16> {
+    s.encode_utf16().chain(std::iter::once(0)).collect()
+}
+
+fn attach_parent_console() -> bool {
+    use windows::Win32::System::Console::{AttachConsole, ATTACH_PARENT_PROCESS};
+    unsafe { AttachConsole(ATTACH_PARENT_PROCESS).is_ok() }
+}
+
+fn wait_for_watchdog_exit(mutex_name: &str, timeout: std::time::Duration) -> bool {
+    use windows::core::PCWSTR;
+    use windows::Win32::Foundation::{CloseHandle, ERROR_FILE_NOT_FOUND};
+    use windows::Win32::System::Threading::{OpenMutexW, SYNCHRONIZATION_SYNCHRONIZE};
+
+    let name_utf16 = to_utf16_z(mutex_name);
+    let deadline = std::time::Instant::now() + timeout;
+
+    loop {
+        match unsafe { OpenMutexW(SYNCHRONIZATION_SYNCHRONIZE, false, PCWSTR(name_utf16.as_ptr())) } {
+            Ok(handle) => unsafe {
+                let _ = CloseHandle(handle);
+            },
+            Err(e) => {
+                if win32_error_from_hresult(e.code()) == Some(ERROR_FILE_NOT_FOUND.0) {
+                    return true;
+                }
+                return false;
+            }
+        }
+
+        if std::time::Instant::now() >= deadline {
+            return false;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+}
+
+fn signal_quit_event() -> i32 {
+    use windows::core::PCWSTR;
     use windows::Win32::Foundation::CloseHandle;
-    use windows::Win32::System::Threading::{CreateEventW, SetEvent};
+    use windows::Win32::System::Threading::{OpenEventW, SetEvent, EVENT_MODIFY_STATE};
+
+    let _ = attach_parent_console();
 
     let event_name = get_per_session_name("PIMELauncher2_QuitEvent");
-    let mut name_utf16: Vec<u16> = event_name.encode_utf16().collect();
-    name_utf16.push(0);
+    let name_utf16 = to_utf16_z(&event_name);
 
-    unsafe {
-        // Create or open the event
-        if let Ok(handle) = CreateEventW(None, true, false, windows::core::PCWSTR(name_utf16.as_ptr())) {
-            let _ = SetEvent(handle);
-            let _ = CloseHandle(handle);
+    match unsafe { OpenEventW(EVENT_MODIFY_STATE, false, PCWSTR(name_utf16.as_ptr())) } {
+        Ok(handle) => {
+            unsafe {
+                let _ = SetEvent(handle);
+                let _ = CloseHandle(handle);
+            }
             println!("Quit signal sent.");
+            let mutex_name = get_per_session_name("PIMELauncher2_WatchdogMutex");
+            if !wait_for_watchdog_exit(&mutex_name, std::time::Duration::from_secs(2)) {
+                eprintln!("Timed out waiting for PIMELauncher watchdog to exit.");
+            }
+            0
+        }
+        Err(e) => {
+            let err_code = win32_error_from_hresult(e.code()).unwrap_or(e.code().0 as u32);
+            match classify_quit_open_error(err_code) {
+                QuitOpenError::NotRunning => {
+                    println!("No running PIMELauncher instance found.");
+                    0
+                }
+                QuitOpenError::AccessDenied => {
+                    eprintln!(
+                        "Access denied signaling PIMELauncher to quit. An elevated (Administrator) instance may be running; terminate it from an elevated prompt or Task Manager."
+                    );
+                    1
+                }
+                QuitOpenError::Other(_) => {
+                    eprintln!("Failed to open PIMELauncher quit event: {}", e);
+                    1
+                }
+            }
         }
     }
 }
@@ -146,11 +235,8 @@ impl LauncherArgs {
 }
 
 fn print_help() {
-    use windows::Win32::System::Console::{AttachConsole, ATTACH_PARENT_PROCESS};
-    unsafe {
-        if AttachConsole(ATTACH_PARENT_PROCESS).is_err() {
-            setup_console();
-        }
+    if !attach_parent_console() {
+        setup_console();
     }
     println!(
         r#"PIMELauncher - Background middleware for PIME text services
@@ -232,7 +318,10 @@ async fn main() {
     }
 
     if args.is_quit {
-        signal_quit_event();
+        let exit_code = signal_quit_event();
+        if exit_code != 0 {
+            std::process::exit(exit_code);
+        }
         return;
     }
 
@@ -469,5 +558,24 @@ mod tests {
         let args6 = vec!["PIMELauncher.exe".into(), "/log-file".into()];
         let p6 = LauncherArgs::parse(&args6);
         assert_eq!(p6.log_file, None);
+    }
+
+    #[test]
+    fn test_classify_quit_open_error() {
+        use windows::Win32::Foundation::{
+            ERROR_ACCESS_DENIED, ERROR_FILE_NOT_FOUND, ERROR_INVALID_PARAMETER,
+        };
+        assert_eq!(
+            classify_quit_open_error(ERROR_FILE_NOT_FOUND.0),
+            QuitOpenError::NotRunning
+        );
+        assert_eq!(
+            classify_quit_open_error(ERROR_ACCESS_DENIED.0),
+            QuitOpenError::AccessDenied
+        );
+        assert_eq!(
+            classify_quit_open_error(ERROR_INVALID_PARAMETER.0),
+            QuitOpenError::Other(ERROR_INVALID_PARAMETER.0)
+        );
     }
 }

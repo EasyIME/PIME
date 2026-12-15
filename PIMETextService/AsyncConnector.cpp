@@ -264,9 +264,11 @@ void AsyncConnector::runWorker(PTP_CALLBACK_INSTANCE /*instance*/) {
 	nlohmann::json initRespJson;
 	if (ok) {
 		initRespJson = parseJsonNoThrow(initReply);
-		// Validate that the reply is valid JSON, an object, and matches our sequence number.
+		// Validate that the reply is valid JSON, an object, matches our sequence number,
+		// and reports success so a failed backend init cannot leave the client in Ready state.
 		if (initRespJson.is_discarded() || !initRespJson.is_object() ||
-		    jsonValueOr<int>(initRespJson, "seqNum", 0) != 1) {
+		    jsonValueOr<int>(initRespJson, "seqNum", 0) != 1 ||
+		    !jsonValueOr<bool>(initRespJson, "success", false)) {
 			ok = false;
 		}
 	}

@@ -91,6 +91,11 @@ Contributions using AI coding tools are welcomed! However, to ensure code qualit
 *   The uninstaller unregisters the text service and removes the installed files. Files still in use are removed after a reboot.
 *   Do not unregister the DLLs with `regsvr32`.
 
+# Code Signing
+Free code signing for PIME releases is provided by [SignPath.io](https://signpath.io/), using a certificate from the [SignPath Foundation](https://signpath.org/).
+
+Release binaries (`PIMELauncher.exe`, `PIMETextService.dll`, `PIMETextService_arm64.dll`, and the NSIS installer) are built and signed automatically via [GitHub Actions](.github/workflows/build-and-sign.yaml) under the `release-signing` policy, with manual maintainer approval required for releases.
+
 # Bug Report
 Please report any issue to [here](https://github.com/EasyIME/PIME/issues).
 

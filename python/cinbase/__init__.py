@@ -49,7 +49,12 @@ CHINESE_MODE = 1
 ENGLISH_MODE = 0
 FULLSHAPE_MODE = 1
 HALFSHAPE_MODE = 0
-DEBUG_MODE = False
+# The one install-time answer: the leaf ``python/logflag.py`` parses the
+# launcher's child env ``PIME_LOGGING`` once into ``LOGGING_ENABLED`` (see
+# there); the debug.json writer below follows it.  An un-installed tree
+# carries no such env, so this keeps the present ``False`` the Linux suites
+# rely on.
+from logflag import LOGGING_ENABLED as DEBUG_MODE
 
 # shift + space 熱鍵的 GUID
 SHIFT_SPACE_GUID = "{f1dae0fb-8091-44a7-8a0c-3082a1515447}"
@@ -3450,7 +3455,7 @@ class LoadCinTable:
             if DEBUG_MODE and selCinFile:
                 self.cbTS.debug.setEndTimer("LoadCinTable")
                 self.cbTS.debugLog[time.strftime("%Y-%m-%d %H:%M:%S", time.localtime()) + " [C]"] = (
-                    self.cbTS.debug.info['brand']
+                    (self.cbTS.debug.info.get('brand') or '')
                     + ":「"
                     + self.cbTS.debug.jsonNameDict[selCinFile]
                     + "」碼表載入時間約為 "
@@ -3501,7 +3506,7 @@ class LoadRCinTable:
             if DEBUG_MODE and selCinFile:
                 self.cbTS.debug.setEndTimer("LoadRCinTable")
                 self.cbTS.debugLog[time.strftime("%Y-%m-%d %H:%M:%S", time.localtime()) + " [R]"] = (
-                    self.cbTS.debug.info['brand']
+                    (self.cbTS.debug.info.get('brand') or '')
                     + ":「"
                     + self.cbTS.debug.jsonNameDict[selCinFile]
                     + "」反查碼表載入時間約為 "
@@ -3534,7 +3539,7 @@ class LoadHCinTable:
             if DEBUG_MODE and selCinFile:
                 self.cbTS.debug.setEndTimer("LoadHCinTable")
                 self.cbTS.debugLog[time.strftime("%Y-%m-%d %H:%M:%S", time.localtime()) + " [H]"] = (
-                    self.cbTS.debug.info['brand']
+                    (self.cbTS.debug.info.get('brand') or '')
                     + ":「"
                     + self.cbTS.debug.jsonNameDict[selCinFile]
                     + "」同音字碼表載入時間約為 "

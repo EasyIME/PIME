@@ -5,13 +5,15 @@ $(function () {
         DEBUG = false,
         CONFIG_URL = "/config",
         VERSION_URL = "/version.txt",
-        KEEP_ALIVE_URL = "/keep_alive";
+        KEEP_ALIVE_URL = "/keep_alive",
+        LOGS_URL = "/logs";
 
     if (DEBUG) {
         // load data from text file for testing or developing
         CONFIG_URL = "debug" + CONFIG_URL;
         VERSION_URL = "debug" + VERSION_URL;
         KEEP_ALIVE_URL = "debug" + KEEP_ALIVE_URL;
+        LOGS_URL = "debug" + LOGS_URL;
     }
 
     function loadConfig() {
@@ -22,6 +24,42 @@ $(function () {
                 $("#symbols").val(data.symbols);
                 $("#ez_symbols").val(data.swkb);
                 initializeUI();
+            },
+            "json"
+        );
+    }
+
+    // The paste-back log block, served by /logs (config_tool.py). The four
+    // sections are always present, so this is one straight join: a missing
+    // file simply contributes no lines.
+    function formatLogs(data) {
+        var lines = [];
+        var i;
+        var key;
+        lines.push("backendLog:");
+        for (i = 0; i < (data.backendLog || []).length; ++i) {
+            lines.push(data.backendLog[i]);
+        }
+        lines.push("launcherLog:");
+        for (i = 0; i < (data.launcherLog || []).length; ++i) {
+            lines.push(data.launcherLog[i]);
+        }
+        lines.push("debug:");
+        var debug = data.debug || {};
+        for (key in debug) {
+            if (debug.hasOwnProperty(key)) {
+                lines.push("  " + key + " = " + JSON.stringify(debug[key]));
+            }
+        }
+        lines.push("engineLogs: " + data.engineLogs);
+        return lines.join("\n");
+    }
+
+    function loadLogs() {
+        $.get(
+            LOGS_URL,
+            function (data, status) {
+                $("#logs_preview").text(formatLogs(data));
             },
             "json"
         );
@@ -370,6 +408,9 @@ $(function () {
 
     // Load configurations and update the UI accordingly
     loadConfig();
+
+    // The log preview block, filled once by /logs
+    loadLogs();
 
     // Keep the server alive every 20 second
     setInterval(function () {

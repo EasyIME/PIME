@@ -18,6 +18,7 @@
 !insertmacro LANG_STRING UNINSTALL_OLD "侦测到已安装旧版，是否要移除旧版后继续安装新版？"
 
 !insertmacro LANG_STRING SECTION_MAIN "PIME 输入法平台"
+!insertmacro LANG_STRING LOGGING "启用测试日志"
 !insertmacro LANG_STRING PYTHON_SECTION_GROUP "Python 输入法模块"
 !insertmacro LANG_STRING PYTHON_CHT_SECTION_GROUP "中文繁体"
 !insertmacro LANG_STRING PYTHON_CHS_SECTION_GROUP "中文简体"
@@ -46,6 +47,7 @@
 !insertmacro LANG_STRING CANNOT_INSTALL_LIU "缺少 liu-uni.tab 码表，无法安装虾米输入法。"
 
 !insertmacro LANG_STRING SecMain_DESC "安装 $(PRODUCT_NAME) 主程序到你的电脑里。"
+!insertmacro LANG_STRING logging_DESC "写出诊断日志，方便报告测试版问题；取消勾选则不写入。"
 !insertmacro LANG_STRING PYTHON_SECTION_GROUP_DESC "Python 输入法模块"
 !insertmacro LANG_STRING PYTHON_CHT_SECTION_GROUP_DESC "中文繁体"
 !insertmacro LANG_STRING PYTHON_CHS_SECTION_GROUP_DESC "中文简体"

@@ -51,6 +51,13 @@ else:
 
 COOKIE_ID = "cinbase_config_token"
 SERVER_TIMEOUT = 120
+# the four-section preview reads its files through the one leaf module
+# beside pimepaths; this tool keeps only its own LogsHandler and config dir.
+# LOG_TAIL_LINES and _is_engine_log ride along as this module's own names:
+# the page pins read them here.
+from logpreview import (  # noqa: F401
+    LOG_TAIL_LINES, _debug_log_dict, _engine_log_count, _is_engine_log, _log_tail,
+    localappdata)
 
 
 # syspath 參數可包含多個路徑，用 ; 分隔
@@ -210,6 +217,31 @@ class ConfigHandler(BaseHandler):
 
 
 
+class LogsHandler(BaseHandler):
+    """The paste-back log text for the settings page, one bounded tail per file.
+
+    Every section is present even when its file is missing — a named empty,
+    never an omitted key and never an error — so the page renders one block
+    with no branching. The rime engine is a count, not contents: its newest-N
+    prune already bounds those files and they are not ours to reformat.
+    """
+
+    @tornado.web.authenticated
+    def get(self):
+        logs_dir = os.path.join(localappdata(), "PIME", "Logs")
+        self.write({
+            "backendLog": _log_tail(os.path.join(logs_dir, "python_backend.log")),
+            "launcherLog": _log_tail(os.path.join(logs_dir, "launcher.log")),
+            "debug": _debug_log_dict(os.path.join(cfg.getConfigDir(), "debug.json")),
+            "engineLogs": _engine_log_count(),
+        })
+
+    # the same authenticated shape as /config: an anonymous non-GET is a 403
+    @tornado.web.authenticated
+    def post(self):
+        self.get()
+
+
 class LoginHandler(BaseHandler):
 
     def post(self, page_name):
@@ -241,6 +273,7 @@ class ConfigApp(tornado.web.Application):
             (r"/(icon.ico)", NoCacheStaticFileHandler, {"path": current_ime_dir}),
             (r"/(version.txt)", NoCacheStaticFileHandler, {"path": os.path.join(current_dir, "../../")}),
             (r"/config", ConfigHandler),  # main configuration handler
+            (r"/logs", LogsHandler),  # the paste-back log preview
             (r"/keep_alive", KeepAliveHandler),  # keep the api server alive
             (r"/login/(.*)", LoginHandler)  # authentication
         ]

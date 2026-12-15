@@ -18,6 +18,7 @@
 !insertmacro LANG_STRING UNINSTALL_OLD "An older version of PIME has been detected. Do you want to remove the old version and continue installing the new version?"
 
 !insertmacro LANG_STRING SECTION_MAIN "PIME input method platform"
+!insertmacro LANG_STRING LOGGING "Enable beta logging"
 !insertmacro LANG_STRING PYTHON_SECTION_GROUP "Input method modules with Python"
 !insertmacro LANG_STRING PYTHON_CHT_SECTION_GROUP "Traditional Chinese"
 !insertmacro LANG_STRING PYTHON_CHS_SECTION_GROUP "Simplified Chinese"
@@ -46,6 +47,7 @@
 !insertmacro LANG_STRING CANNOT_INSTALL_LIU "Without liu-uni.tab file, Shiamy input method cannot be installed."
 
 !insertmacro LANG_STRING SecMain_DESC "Install the $(PRODUCT_NAME) main program to your computer."
+!insertmacro LANG_STRING logging_DESC "Write diagnostic logs for beta bug reports; untick to write nothing."
 !insertmacro LANG_STRING PYTHON_SECTION_GROUP_DESC "Input method modules with Python"
 !insertmacro LANG_STRING PYTHON_CHT_SECTION_GROUP_DESC "Traditional Chinese"
 !insertmacro LANG_STRING PYTHON_CHS_SECTION_GROUP_DESC "Simplified Chinese"

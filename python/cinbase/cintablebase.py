@@ -19,6 +19,7 @@
 
 """Base class for CIN table state containers."""
 
+import concurrent.futures
 from typing import Optional
 
 
@@ -42,9 +43,17 @@ class CinTableBase:
 
     @property
     def cin(self):
-        """Returns the loaded table instance if ready, or None if still loading."""
+        """Returns the loaded table instance if ready, or None if still loading.
+
+        A load that ended with an exception has no table: ``future.result()``
+        re-raises there, so read it inside a try and report the absence
+        instead (upstream #1057).
+        """
         if self.future is not None and self.future.done():
-            return self.future.result()
+            try:
+                return self.future.result()
+            except Exception:
+                return None
         return None
 
     def wait(self, timeout: Optional[float] = None):
@@ -54,10 +63,16 @@ class CinTableBase:
             timeout: Maximum seconds to wait. None means wait indefinitely.
 
         Returns:
-            The loaded table instance, or None if no loading task was scheduled.
+            The loaded table instance, None if no loading task was scheduled,
+            or None when the load ended with an exception (upstream #1057).
         """
         if self.future is not None:
-            return self.future.result(timeout=timeout)
+            try:
+                return self.future.result(timeout=timeout)
+            except concurrent.futures.TimeoutError:
+                raise
+            except Exception:
+                return None
         return None
 
 

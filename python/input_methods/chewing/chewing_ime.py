@@ -103,6 +103,16 @@ class ChewingTextService(TextService):
         self.hasLangButtons = False
         self.updateSwitchLangIcon = False  # 更新 中/英 切換 icon
 
+    def handleRequest(self, msg):
+        try:
+            return super().handleRequest(msg)
+        finally:
+            # 每個視窗各有一個 chewing context，共用同一個使用者詞庫。
+            # 處理完就重設未結束的詞庫查詢，釋放它的讀取鎖，
+            # 以免其他視窗無法寫入詞庫、打字變慢
+            if self.chewingContext:
+                self.chewingContext.reset_userphrase_query()
+
     # 檢查設定檔是否有被更改，是否需要套用新設定
     def checkConfigChange(self):
         cfg = chewingConfig

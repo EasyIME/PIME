@@ -338,15 +338,18 @@ function checkDataFormat(checkData, checkType, elementId, dataDesc) {
                 }
                 break;
             case "3":
-                if (! /^[A-Za-z\d]+ .{1,40}$/.test(data_array[i])) {
+                var isDayi = imeFolderName == "chedayi";
+                var extendtablePattern = isDayi ? /^[A-Za-z\d;,.\/]+ .{1,40}$/ : /^[A-Za-z\d]+ .{1,40}$/;
+                if (!extendtablePattern.test(data_array[i])) {
                     if (!(data_array.length == 1 && data_array[0].length == 0))
                     {
                         errorState = true;
+                        var codeDescription = isDayi ? "英數或 ; , . /" : "英數";
                         if (data_array[i].length == 0) {
-                            alertContent = dataDesc + '設定第 ' + (i + 1) + ' 行為空行！<br>請去除該空行或使用「英數 + 空格 + 字詞」的格式。'
+                            alertContent = dataDesc + '設定第 ' + (i + 1) + ' 行為空行！<br>請去除該空行或使用「' + codeDescription + ' + 空格 + 字詞」的格式。'
                         }
                         else {
-                            alertContent = dataDesc + '設定第 ' + (i + 1) + ' 行「'+ data_array[i] +'」格式錯誤！<br>請使用「英數 + 空格 + 字詞」的格式。'
+                            alertContent = dataDesc + '設定第 ' + (i + 1) + ' 行「'+ data_array[i] +'」格式錯誤！<br>請使用「' + codeDescription + ' + 空格 + 字詞」的格式。'
                         }
 
                         $.jAlert({

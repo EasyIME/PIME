@@ -107,6 +107,7 @@ class CinBase:
         cbTS.bracketSymbolList = ["「」", "『』", "［］", "【】", "〖〗", "〔〕", "﹝﹞", "（）", "﹙﹚", "〈〉", "《》", "＜＞", "﹤﹥", "｛｝", "﹛﹜"]
         cbTS.ignorePrivateUseArea = True
         cbTS.directOutMSymbols = True
+        cbTS.enableCtrlSymbols = True
         cbTS.fullShapeSymbols = False
         cbTS.directOutFSymbols = False
         cbTS.easySymbolsWithShift = False
@@ -347,7 +348,7 @@ class CinBase:
         # 如果按下 Ctrl 鍵
         if keyEvent.isKeyDown(VK_CONTROL):
             # 若按下的是指定的符號鍵，輸入法需要處理此按鍵
-            if self.isCtrlSymbolsChar(keyEvent.keyCode) and cbTS.langMode == CHINESE_MODE:
+            if cbTS.enableCtrlSymbols and self.isCtrlSymbolsChar(keyEvent.keyCode) and cbTS.langMode == CHINESE_MODE:
                 return True
             else:
                 if cbTS.isShowMessage:
@@ -1013,7 +1014,7 @@ class CinBase:
         # 若按下 Ctrl 鍵
         if cbTS.langMode == CHINESE_MODE and keyEvent.isKeyDown(VK_CONTROL):
             # 若按下的是指定的符號鍵，輸入法需要處理此按鍵
-            if self.isCtrlSymbolsChar(keyCode):
+            if cbTS.enableCtrlSymbols and self.isCtrlSymbolsChar(keyCode):
                 if cbTS.msymbols.isInCharDef(charStr) and cbTS.closemenu and not cbTS.multifunctionmode:
                     if cbTS.homophoneQuery and cbTS.homophonemode:
                         self.resetHomophoneMode(cbTS)
@@ -3224,6 +3225,9 @@ class CinBase:
 
         # 允許內建符號輸入方式連續輸入?
         cbTS.directOutMSymbols = cfg.directOutMSymbols
+
+        # 按住 Ctrl 輸入標點符號?
+        cbTS.enableCtrlSymbols = cfg.enableCtrlSymbols
 
         # 支援以萬用字元代替組字字根?
         cbTS.supportWildcard = cfg.supportWildcard

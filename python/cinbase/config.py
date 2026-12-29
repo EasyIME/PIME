@@ -59,6 +59,7 @@ class CinBaseConfig:
         self.fullShapeSymbols = False
         self.directOutFSymbols = False
         self.directOutMSymbols = True
+        self.enableCtrlSymbols = True
         self.easySymbolsWithShift = False
         self.showPhrase = False
         self.sortByPhrase = True

@@ -2105,6 +2105,15 @@ class CinBase:
                 cbTS.setCandidateList(pagecandidates[currentCandPage])
                 cbTS.setShowCandidates(True)
 
+                # Shift 加上選不到聯想字詞的鍵 (標點、字母、超出清單的數字)：
+                # 前面的 Shift 處理在聯想字模式下都被略過，所以關閉聯想清單後要重新處理一次，否則這個鍵會被吃掉
+                if cbTS.isShowPhraseCandidates and cbTS.langMode == CHINESE_MODE and keyEvent.isKeyDown(VK_SHIFT) and not keyEvent.isKeyDown(VK_CONTROL) and not keyCode == VK_SPACE:
+                    if cbTS.imeDirName == "chedayi" or not charStr in cbTS.selKeys[:len(cbTS.candidateList)]:
+                        cbTS.phrasemode = False
+                        cbTS.isShowPhraseCandidates = False
+                        self.resetComposition(cbTS)
+                        return self.onKeyDown(cbTS, keyEvent, CinTable, RCinTable, HCinTable)
+
                 # 使用選字鍵執行項目或輸出候選字
                 if (self.isInSelKeys(cbTS, charCode) and keyEvent.isKeyDown(VK_SHIFT) and not cbTS.imeDirName == "chedayi") or (self.isInSelKeys(cbTS, charCode) and not keyEvent.isKeyDown(VK_SHIFT) and cbTS.imeDirName == "chedayi"):
                     if cbTS.isShowPhraseCandidates:

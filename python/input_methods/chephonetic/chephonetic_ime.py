@@ -83,8 +83,9 @@ class ChePhoneticTextService(TextService):
         self.useEndKey = True
         self.autoShowCandWhenMaxChar = True
 
+        # cinbase 比對前已把按鍵對映成預設鍵盤，所以聲調鍵固定取預設鍵盤的，不隨鍵盤類型改變
         self.endKeyList = []
-        self.endKey = self.kbtypelist[self.keyboardLayout][-4:]
+        self.endKey = self.kbtypelist[0][-4:]
 
         for key in self.endKey:
             self.endKeyList.append(key)
@@ -96,11 +97,6 @@ class ChePhoneticTextService(TextService):
 
         if not self.keyboardLayout == self.cfg.keyboardLayout:
             self.keyboardLayout = self.cfg.keyboardLayout
-
-            self.endKeyList = []
-            self.endKey = self.kbtypelist[self.keyboardLayout][-4:]
-            for key in self.endKey:
-                self.endKeyList.append(key)
 
 
     # 輸入法被使用者啟用

@@ -820,8 +820,9 @@ class CinBase:
                         self.removeCompositionBufferString(cbTS, len(cbTS.compositionChar), True)
                     self.resetComposition(cbTS)
                 elif self.isInSelKeys(cbTS, charCode) and not keyEvent.isKeyDown(VK_SHIFT): # 使用選字鍵執行項目或輸出候選字
-                    if cbTS.selKeys.index(charStr) < cbTS.candPerPage and cbTS.selKeys.index(charStr) < len(cbTS.candidateList):
-                        candCursor = cbTS.selKeys.index(charStr)
+                    i = self.getSelKeyIndex(cbTS, charCode)
+                    if i < cbTS.candPerPage and i < len(cbTS.candidateList):
+                        candCursor = i
                         itemName = cbTS.candidateList[candCursor]
                         cbTS.switchmenu = True
                 elif keyCode == VK_RETURN:  # 按下 Enter 鍵
@@ -1865,9 +1866,9 @@ class CinBase:
                     if self.isInSelKeys(cbTS, charCode) and not keyEvent.isKeyDown(VK_SHIFT) and cbTS.canUseSelKey:
                         if not cbTS.homophoneselpinyinmode:
                             if cbTS.imeDirName == "chedayi":
-                                i = cbTS.selKeys.index(charStr) + 1
+                                i = self.getSelKeyIndex(cbTS, charCode) + 1
                             else:
-                                i = cbTS.selKeys.index(charStr)
+                                i = self.getSelKeyIndex(cbTS, charCode)
                             if i < cbTS.candPerPage and i < len(cbTS.candidateList):
                                 commitStr = cbTS.candidateList[i]
                                 self.addIntelligentSelectCount(cbTS, cbTS.compositionChar, commitStr)
@@ -1885,7 +1886,7 @@ class CinBase:
                         else:
                             candCursor = 0
                             currentCandPage = 0
-                            i = cbTS.selKeys.index(charStr)
+                            i = self.getSelKeyIndex(cbTS, charCode)
                             cbTS.homophoneselpinyinmode = False
                             cbTS.homophonemode = True
                             cbTS.homophoneChar = cbTS.compositionChar
@@ -2769,6 +2770,11 @@ class CinBase:
             if ord(key) == charCode:
                 return True
         return False
+
+    # Position of the pressed selection key. Takes the raw charCode, like isInSelKeys(),
+    # because onKeyDown() may have translated charStr to the default phonetic layout.
+    def getSelKeyIndex(self, cbTS, charCode):
+        return cbTS.selKeys.index(chr(charCode))
 
     # 一般字元轉全形
     def charCodeToFullshape(self, cbTS, charCode, keyCode):
